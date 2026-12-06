@@ -1,13 +1,22 @@
-# 日常作息仪表盘（Routine）
+﻿# 日常作息仪表盘（Routine）
 
 一个单文件网页 App，给手机浏览器用。核心是**必要时间计时器**：吃饭、通勤、洗漱这些必需但没产出的时间先记下来，剩下多少时间，再按固定比例分给工作 / 社交 / 变帅 / 运动 / 休息。
 
 ## 打开
 
-- 手机（同一个 WiFi）：`http://10.201.117.129:8787`
-- 电脑：`http://127.0.0.1:8787`
+**线上（任何网络都能开，推荐）**
 
-加到手机桌面：浏览器右上角 `☰` → 「添加到桌面」。之后从桌面图标点开，全屏无地址栏。
+```
+https://1qw478.github.io/routine/
+```
+
+**局域网（电脑开着时，同 WiFi）**
+
+```
+http://10.201.117.129:8787
+```
+
+加到手机桌面：浏览器右上角 `☰` → 「添加到桌面」。之后从桌面图标点开，全屏无地址栏，**断网也能用**（Service Worker 已缓存整个 App）。
 
 ## 时间怎么分
 
@@ -60,15 +69,26 @@
 
 ## 数据存在哪
 
-浏览器 `localStorage`，只在本机，不上传任何服务器。换浏览器或清缓存会丢，重要的话用「导出」存一份。
+浏览器 `localStorage`，只在本机，不上传任何服务器。
+
+注意：**不同网址是不同的存储空间**。`1qw478.github.io` 和 `10.201.117.129:8787` 各自独立，数据不互通。搬家用「导出」存一份，到新地址「导入」。
+
+换浏览器或清缓存会丢，重要的话用「导出」存一份。
 
 ## 文件
 
-- `index.html` — 整个 App，无外部依赖，可直接双击打开（但那样手机访问不到）
+- `index.html` — 整个 App，无外部依赖
+- `sw.js` — Service Worker，离线缓存
 - `manifest.json` + `icon-192.png` / `icon-512.png` / `apple-touch-icon.png` — 添加到桌面用的图标
-- `start-server.vbs` — 无窗口启动本地服务（端口 8787）
+- `start-server.vbs` — 局域网版：无窗口启动本地服务（端口 8787）
 
-## 服务管理
+## 部署
+
+仓库 `1qw478/routine`，GitHub Pages 自动构建，分支 `main`、根目录。改完 push 即可上线，约 1 分钟生效。
+
+离线缓存策略：页面导航走 network-first（保证拿到新版），图标等静态资源走 cache-first。改图标要同时改 `sw.js` 里的 `CACHE` 版本号。
+
+## 局域网服务管理（可选）
 
 启动：
 
@@ -88,4 +108,4 @@ Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
 开机自启：`start-server.vbs` 已放到
 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\routine-timer-server.vbs`
 
-注意：必须用 `python.exe` 而不是 `pythonw.exe`（后者启动会静默失败）。这个 exe 已带防火墙入站放行规则，所以手机能直连。
+注意：必须用 `python.exe` 而不是 `pythonw.exe`（后者启动会静默失败）。这个 exe 已带防火墙入站放行规则。
