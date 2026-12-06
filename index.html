@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -69,6 +69,38 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 }
 .ratioBar b{color:#a9b3c6;font-weight:600}
 .hint{font-size:10px;color:#5a6376;margin-left:2px}
+
+/* ---------- summary ---------- */
+.sum{
+  background:linear-gradient(180deg,#161b26,#12161f);border:1px solid var(--line);
+  border-radius:13px;padding:10px 14px;margin-bottom:12px;
+}
+.sumTop{display:flex;align-items:center;gap:10px}
+.badge{
+  font:700 12px/1 system-ui;letter-spacing:.6px;padding:5px 9px;border-radius:8px;
+  background:#1e2432;color:var(--dim);min-width:32px;text-align:center;flex:none;
+}
+.badge.a{background:rgba(61,220,151,.14);color:var(--ok)}
+.badge.b{background:rgba(124,140,255,.18);color:#9aa8ff}
+.badge.c{background:rgba(255,180,84,.15);color:var(--warn)}
+.badge.d{background:rgba(255,110,110,.14);color:#ff7b7b}
+.sumLine{font-size:13.5px;font-weight:600;letter-spacing:.2px;flex:1;min-width:0;line-height:1.45}
+.sumToggle{
+  flex:none;font-size:11.5px;color:var(--dim);
+  border:1px solid var(--line);border-radius:8px;padding:4px 10px;transition:.16s;
+}
+.sumLine + .sumToggle{margin-left:auto}
+.sumToggle:hover{color:var(--txt);border-color:#33405a}
+.sumRows{margin-top:10px;border-top:1px solid var(--line);padding-top:9px;display:flex;flex-direction:column;gap:6px}
+.sr{display:grid;grid-template-columns:minmax(0,1fr) auto 62px;gap:10px;font-size:12.5px;align-items:baseline}
+.sr .n{color:#b9c2d4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr .v{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px}
+.sr .d{font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
+.sr .d.ok{color:var(--ok)}
+.sr .d.over{color:var(--warn)}
+.sr .d.bad{color:#ff7b7b}
+.sr.need{border-top:1px dashed var(--line);margin-top:3px;padding-top:7px}
+.sr.need .n,.sr.need .v{color:#7d86a0}
 
 /* ---------- layout ---------- */
 .grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:16px;align-items:start}
@@ -181,6 +213,16 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 
   <div class="ratioBar">
     可分配 = 16h − 今日必要时间 · 按 <b>6 : 0.75 : 0.75 : 1 : 3.5</b> 分给 工作 / 社交 / 变帅 / 运动 / 休息
+  </div>
+
+  <div class="sum">
+    <div class="sumTop">
+      <span class="badge" id="sumGrade">—</span>
+      <span class="sumLine" id="sumLine">今天还没开始计时。</span>
+      <button class="sumToggle" id="sumCopy">复制</button>
+      <button class="sumToggle" id="sumToggle">明细</button>
+    </div>
+    <div class="sumRows" id="sumRows" hidden></div>
   </div>
 
   <div class="grid">
@@ -358,7 +400,109 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---------- render ---------- */
-function renderAll(){renderTop();renderCards();renderHeat();renderHist();renderBars();}
+/* ---------- summary ---------- */
+let sumOpen=false;
+
+function summarize(){
+  const rows=CORE.map(t=>{
+    const s=secOf(t.id), g=goalOf(t);
+    return {name:t.name, s:s, g:g, d:s-g};
+  });
+  const met=rows.filter(r=>r.d>=0).length;
+  const need=needSec();
+  const any=rows.some(r=>r.s>0)||need>0;
+
+  let grade='—', cls='';
+  if(any){
+    const p=met/rows.length;
+    if(p>=1){grade='S';cls='a';}
+    else if(p>=.8){grade='A';cls='a';}
+    else if(p>=.6){grade='B';cls='b';}
+    else if(p>=.4){grade='C';cls='c';}
+    else{grade='D';cls='d';}
+  }
+
+  let line;
+  if(!any){ line='今天还没开始计时。'; }
+  else if(met===rows.length){ line='全部达标，今天是完整的一天。'; }
+  else{
+    const miss=rows.filter(r=>r.d<0).sort((a,b)=>a.d-b.d);
+    const over=rows.filter(r=>r.d>0).sort((a,b)=>b.d-a.d);
+    const p=[];
+    if(miss.length){
+      p.push(miss[0].name+'还差 '+fmt(-miss[0].d));
+      if(miss.length>1)p.push('另有 '+(miss.length-1)+' 项没到');
+    }
+    if(over.length&&over[0].d>=900)p.push(over[0].name+'超了 '+fmt(over[0].d));
+    line=p.join('，')+'。';
+  }
+  return {rows:rows,need:need,met:met,grade:grade,cls:cls,line:line,any:any};
+}
+
+function renderSummary(){
+  const r=summarize();
+  const g=$('#sumGrade');
+  g.textContent=r.grade;
+  g.className='badge'+(r.cls?' '+r.cls:'');
+
+  const lineEl=$('#sumLine');
+  if(lineEl.textContent!==r.line)lineEl.textContent=r.line;
+
+  const box=$('#sumRows');
+  box.hidden=!sumOpen;
+  if(!sumOpen)return;
+
+  const n=r.rows.length+1;
+  if(box.children.length!==n){
+    box.innerHTML=r.rows.map(function(){
+      return '<div class="sr"><span class="n"></span><span class="v"></span><span class="d"></span></div>';
+    }).join('')+'<div class="sr need"><span class="n">必要时间</span><span class="v"></span><span class="d"></span></div>';
+  }
+  r.rows.forEach(function(x,i){
+    const el=box.children[i];
+    el.children[0].textContent=x.name;
+    el.children[1].textContent=fmt(x.s)+' / '+fmt(x.g);
+    const d=el.children[2];
+    d.textContent=(x.d>=0?'+':'−')+fmt(Math.abs(x.d));
+    d.className='d '+(x.d>=0?'ok':(x.d>=-3600?'over':'bad'));
+  });
+  const nb=box.children[n-1];
+  nb.children[1].textContent='今日已用';
+  nb.children[2].textContent=fmt(r.need);
+  nb.children[2].className='d';
+  nb.children[2].style.color=r.need>6*3600?'#ffb454':'#7d86a0';
+}
+
+function summaryText(){
+  const r=summarize();
+  const L=['【今日总结】'+r.grade+'  '+r.line];
+  r.rows.forEach(function(x){
+    L.push(x.name+'：'+fmt(x.s)+' / '+fmt(x.g)+'  '+((x.d>=0?'+':'−')+fmt(Math.abs(x.d))));
+  });
+  L.push('必要时间：'+fmt(r.need)+'　可分配：'+fmt(avail()));
+  return L.join('\n');
+}
+
+$('#sumToggle').onclick=function(){
+  sumOpen=!sumOpen;
+  this.textContent=sumOpen?'收起':'明细';
+  renderSummary();
+};
+$('#sumCopy').onclick=function(){
+  const t=summaryText();
+  const done=function(){toast('总结已复制');};
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done,function(){toast('复制失败，请长按选择');});
+  }else{
+    const ta=document.createElement('textarea');
+    ta.value=t; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    try{document.execCommand('copy');done();}catch(e){toast('复制失败');}
+    document.body.removeChild(ta);
+  }
+};
+
+function renderAll(){renderTop();renderSummary();renderCards();renderHeat();renderHist();renderBars();}
 
 function renderTop(){
   const now=new Date(), wk='日一二三四五六'[now.getDay()];
